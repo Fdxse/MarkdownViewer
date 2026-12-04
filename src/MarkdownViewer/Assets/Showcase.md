@@ -319,8 +319,22 @@ Lines indented by four spaces are a code block too:
 | **Bold** and `code` work in cells | | 100 |
 
 Tip: **Tools → Table converter** (Ctrl+Shift+L) turns a table copied from Excel or Word into Markdown.
+A cell with several lines (Alt+Enter in Excel) becomes a grid table, see below; choose *Write as: Pipe table* to get
+`<br>` in a pipe table instead:
 
-Grid tables are drawn with `+`, `-` and `|`, and a cell can hold several lines:
+```markdown
+| Name | Notes                     |
+| ---- | ------------------------- |
+| Todo | First line<br>Second line |
+```
+
+| Name | Notes                     |
+| ---- | ------------------------- |
+| Todo | First line<br>Second line |
+
+Grid tables are drawn with `+`, `-` and `|`, and a cell can hold several lines. Lines that follow each other are
+joined like a normal paragraph; a backslash at the end of a line keeps the line break (the table converter writes
+it that way), and a cell can even hold a list:
 
 ```markdown
 +---------+-----------------------+
@@ -331,6 +345,13 @@ Grid tables are drawn with `+`, `-` and `|`, and a cell can hold several lines:
 | Todo    | Ctrl+Shift+T adds a   |
 |         | task                  |
 +---------+-----------------------+
+| Address | Storgatan 1\          |
+|         | 123 45 Stockholm      |
++---------+-----------------------+
+| Steps   | Before you start:     |
+|         | - save the file       |
+|         | - close Excel         |
++---------+-----------------------+
 ```
 
 +---------+-----------------------+
@@ -340,6 +361,13 @@ Grid tables are drawn with `+`, `-` and `|`, and a cell can hold several lines:
 +---------+-----------------------+
 | Todo    | Ctrl+Shift+T adds a   |
 |         | task                  |
++---------+-----------------------+
+| Address | Storgatan 1\          |
+|         | 123 45 Stockholm      |
++---------+-----------------------+
+| Steps   | Before you start:     |
+|         | - save the file       |
+|         | - close Excel         |
 +---------+-----------------------+
 
 ## Footnotes, abbreviations and definitions
@@ -468,6 +496,7 @@ One line<br>and the next
 | Find | **Ctrl+F** finds text in this document, **Ctrl+Shift+F** searches all documents |
 | Zoom | **Ctrl + mouse wheel** |
 | Print and Word | **Ctrl+P** prints; **File → Export to Word** saves a .docx with diagrams as pictures |
+| Table converter | **Ctrl+Shift+L**: paste cells from Excel or Word, get a Markdown table. Cells with several lines give a grid table; select a table first to edit and replace it |
 | Todo list and journal | **Ctrl+T** / **Ctrl+Shift+T** for the todo list, **Ctrl+J** / **Ctrl+Shift+J** for the journal |
 | Post-it and light boards | Show a bookshelf as post-it notes, or a folder of pictures as a light board |
 

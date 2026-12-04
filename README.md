@@ -120,6 +120,10 @@ Grab `MarkdownViewer.exe` from the latest [release](../../releases/latest). Ever
 - **Table converter** (Tools → *Table converter*, **Ctrl+Shift+L**): paste a table copied from Excel, Word, a web page,
   CSV (comma or semicolon) or Markdown; the format is detected automatically. Options: first row is the header, trim
   cells, swap rows and columns, line up the columns. A preview shows the table the way the viewer renders it.
+  **Write as** picks the kind of table: *Automatic* writes a grid table (`+---+` borders) when a cell has several
+  lines (Alt+Enter in Excel), so every line stays on its own line, and a normal pipe table otherwise; a Markdown table
+  you paste keeps its own kind. *Pipe table* writes line breaks as `<br>` (for GitHub and other viewers without grid
+  tables), *Grid table* always writes a grid table. Grid tables are read back in too, so they can be edited and replaced.
   **Insert into document** (Ctrl+Enter) puts the Markdown table at the cursor with a blank line before and after,
   in edit mode, unsaved and undoable with Ctrl+Z. Select a table in the editor first and it is loaded into the converter
   and replaced on insert, which is handy for lining up an existing table. It can also copy the table as Markdown,
