@@ -181,6 +181,9 @@ dotnet publish src/MarkdownViewer -c Release -o publish   # produces publish/Mar
 
 ## Dependencies
 
+Help → About shows the versions actually inside the running exe (read at runtime), plus the installed WebView2 runtime.
+
+
 - [Markdig](https://github.com/xoofx/markdig) (BSD-2-Clause) for parsing Markdown. Rendering into native WPF is done in `src/MarkdownViewer/Rendering`.
 - [ColorCode.Core](https://github.com/CommunityToolkit/ColorCode-Universal) (MIT) for syntax coloring in code blocks.
 - [Microsoft.Data.SqlClient](https://github.com/dotnet/SqlClient) (MIT) to run the saved queries on query bookshelves.

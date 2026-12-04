@@ -143,6 +143,10 @@
             </MenuItem>
             <!-- Saved links that open in the default browser. Filled from the settings in code (RebuildLinksMenu). -->
             <MenuItem x:Name="LinksMenu" Header="_Links" />
+            <!-- Help: About shows the app's version and the versions of all bundled components -->
+            <MenuItem Header="_Help">
+                <MenuItem Header="_About..." Click="AboutMenuItem_Click" />
+            </MenuItem>
         </Menu>
 
         <!-- Status bar along the bottom -->
