@@ -5,6 +5,9 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Markdig;
+using Markdig.Extensions.Abbreviations;
+using Markdig.Extensions.Alerts;
+using Markdig.Extensions.DefinitionLists;
 using Markdig.Extensions.Footnotes;
 using Markdig.Extensions.Mathematics;
 using Markdig.Extensions.Tables;
@@ -179,6 +182,10 @@ public sealed class MarkdownFlowDocumentRenderer
             case CodeBlock codeBlock:
                 return RenderCodeBlockWithCopyButton(codeBlock);
 
+            // Must come before QuoteBlock: an alert ("> [!NOTE]") is a special kind of block quote.
+            case AlertBlock alertBlock:
+                return RenderAlert(alertBlock);
+
             case QuoteBlock quoteBlock:
                 return RenderQuote(quoteBlock);
 
@@ -201,6 +208,13 @@ public sealed class MarkdownFlowDocumentRenderer
             case LinkReferenceDefinition:
                 // Reference definitions ([id]: url) are not displayed.
                 return null;
+
+            // Definition lists ("Term" followed by ":   definition"): the term in bold, the definition indented below.
+            case DefinitionTerm definitionTerm:
+                return RenderDefinitionTerm(definitionTerm);
+
+            case DefinitionItem definitionItem:
+                return RenderDefinitionItem(definitionItem);
 
             case ContainerBlock otherContainer:
                 // Unknown container (e.g. custom containers, definition lists): render its children.
@@ -535,6 +549,78 @@ public sealed class MarkdownFlowDocumentRenderer
         return quoteSection;
     }
 
+    /// <summary>
+    /// Renders a GitHub-style alert ("> [!NOTE]", "> [!WARNING]", ...): a block quote with a coloured bar
+    /// and a coloured title such as "Note" above its text.
+    /// </summary>
+    private Section RenderAlert(AlertBlock alertBlock)
+    {
+        var alertStyle = AlertStyle.ForKind(alertBlock.Kind.ToString());
+
+        var alertSection = new Section
+        {
+            BorderBrush = alertStyle.ColourBrush,
+            BorderThickness = new Thickness(4, 0, 0, 0),
+            Padding = new Thickness(14, 0, 0, 0),
+            Margin = new Thickness(0, 0, 0, 12),
+        };
+
+        var titleParagraph = new Paragraph(new Run(alertStyle.TitleText))
+        {
+            Foreground = alertStyle.ColourBrush,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 4),
+        };
+        alertSection.Blocks.Add(titleParagraph);
+
+        AddBlocks(alertBlock, alertSection.Blocks);
+        return alertSection;
+    }
+
+    /// <summary>Renders the term of a definition list in bold.</summary>
+    private Paragraph RenderDefinitionTerm(DefinitionTerm definitionTerm)
+    {
+        var termParagraph = new Paragraph
+        {
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 2),
+        };
+        if (definitionTerm.Inline != null)
+        {
+            AddInlines(definitionTerm.Inline, termParagraph.Inlines);
+        }
+        return termParagraph;
+    }
+
+    /// <summary>Renders one entry of a definition list: its term(s), then the definition indented below.</summary>
+    private Section RenderDefinitionItem(DefinitionItem definitionItem)
+    {
+        var itemSection = new Section();
+        var definitionSection = new Section { Padding = new Thickness(28, 0, 0, 0) };
+
+        foreach (var itemChild in definitionItem)
+        {
+            var renderedChild = RenderBlock(itemChild);
+            if (renderedChild == null)
+            {
+                continue;
+            }
+
+            // Terms stay at the left edge; everything else is the definition and is indented.
+            if (itemChild is DefinitionTerm)
+            {
+                itemSection.Blocks.Add(renderedChild);
+            }
+            else
+            {
+                definitionSection.Blocks.Add(renderedChild);
+            }
+        }
+
+        itemSection.Blocks.Add(definitionSection);
+        return itemSection;
+    }
+
     /// <summary>Renders a bulleted, numbered or task list.</summary>
     private WpfList RenderList(ListBlock listBlock)
     {
@@ -844,6 +930,15 @@ public sealed class MarkdownFlowDocumentRenderer
                     Foreground = taskListInline.Checked ? DocumentTheme.LinkBrush : DocumentTheme.MutedTextBrush,
                 };
 
+            case AbbreviationInline abbreviationInline:
+                // "*[HTML]: Hyper Text Markup Language" turns every "HTML" into this: the word, with a dotted
+                // underline and the full text as tooltip.
+                return new Run(abbreviationInline.Abbreviation.Label ?? string.Empty)
+                {
+                    ToolTip = abbreviationInline.Abbreviation.Text.ToString(),
+                    TextDecorations = CreateDottedUnderline(),
+                };
+
             case FootnoteLink footnoteLink:
                 // Back links (in the footnote list itself) are not shown.
                 if (footnoteLink.IsBackLink)
@@ -935,6 +1030,16 @@ public sealed class MarkdownFlowDocumentRenderer
         }
 
         return emphasisSpan;
+    }
+
+    /// <summary>A thin dotted underline, used to mark abbreviations that have a tooltip.</summary>
+    private static TextDecorationCollection CreateDottedUnderline()
+    {
+        var dottedPen = new Pen(DocumentTheme.MutedTextBrush, 1) { DashStyle = DashStyles.Dot };
+        dottedPen.Freeze();
+        var dottedUnderline = new TextDecorationCollection { new TextDecoration(TextDecorationLocation.Underline, dottedPen, 0, TextDecorationUnit.FontRecommended, TextDecorationUnit.FontRecommended) };
+        dottedUnderline.Freeze();
+        return dottedUnderline;
     }
 
     /// <summary>Renders a [text](url) link as a clickable hyperlink.</summary>

@@ -2,6 +2,8 @@
 
 Open a Markdown file with **File → Open** (Ctrl+O), or drag and drop one onto this window.
 
+Press **F1** (Help → Markdown and Mermaid showcase) to see an example of every Markdown feature and Mermaid diagram the app can show.
+
 ## Shortcuts
 
 | Action                     | Shortcut          |

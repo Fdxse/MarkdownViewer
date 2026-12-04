@@ -82,4 +82,11 @@ public static class AppCommands
         "Export to Word",
         nameof(ExportToWord),
         typeof(AppCommands));
+
+    /// <summary>Opens the built-in page that shows every Markdown feature and Mermaid diagram type (F1).</summary>
+    public static readonly RoutedUICommand ShowShowcase = new(
+        "Markdown and Mermaid showcase",
+        nameof(ShowShowcase),
+        typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.F1) });
 }

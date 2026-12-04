@@ -170,6 +170,17 @@ works offline and diagram text never leaves your computer. If a diagram has an e
 the code is shown with a short note explaining why.
 Raw HTML is shown as source text, and SVG images are not supported (their alt text is shown instead).
 
+**Showcase page** (**Help → Markdown and Mermaid showcase**, F1): a page built into the exe with one example of every
+Markdown feature and every Mermaid diagram type the app can show, each with its source. It opens as an unsaved copy,
+so you can experiment with it or keep it with *Save As*. The page is `src/MarkdownViewer/Assets/Showcase.md`.
+
+## Contributing: keep the showcase up to date
+
+Every pull request that adds or changes something the viewer can display (Markdown syntax, a rendering detail, an
+app-specific feature such as the code Copy button, or a new Mermaid version) must also update
+`src/MarkdownViewer/Assets/Showcase.md` with an example that shows the source and the result.
+When Mermaid is updated, check the new version's diagram types and add any new ones.
+
 ## Building
 
 Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
