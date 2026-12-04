@@ -65,6 +65,7 @@
         <CommandBinding Command="local:AppCommands.GlobalSearch" Executed="GlobalSearchCommand_Executed" />
         <CommandBinding Command="local:AppCommands.TableConverter" Executed="TableConverterCommand_Executed" />
         <CommandBinding Command="local:AppCommands.ExportToWord" Executed="ExportToWordCommand_Executed" />
+        <CommandBinding Command="local:AppCommands.ShowShowcase" Executed="ShowShowcaseCommand_Executed" />
     </Window.CommandBindings>
 
     <!-- Ctrl+Shift+S is not a built-in gesture for Save As, so it is added here. -->
@@ -143,8 +144,11 @@
             </MenuItem>
             <!-- Saved links that open in the default browser. Filled from the settings in code (RebuildLinksMenu). -->
             <MenuItem x:Name="LinksMenu" Header="_Links" />
-            <!-- Help: About shows the app's version and the versions of all bundled components -->
+            <!-- Help: the built-in showcase page (every Markdown feature and Mermaid diagram type), and About with the
+                 app's version and the versions of all bundled components -->
             <MenuItem Header="_Help">
+                <MenuItem Header="Markdown and Mermaid _showcase" Command="local:AppCommands.ShowShowcase" InputGestureText="F1" />
+                <Separator />
                 <MenuItem Header="_About..." Click="AboutMenuItem_Click" />
             </MenuItem>
         </Menu>

@@ -36,6 +36,8 @@
   <ItemGroup>
     <!-- Start page shown when no file is open -->
     <EmbeddedResource Include="Assets\Welcome.md" LogicalName="MarkdownViewer.Welcome.md" />
+    <!-- Help -> Markdown and Mermaid showcase (F1): one example of every supported feature. Update it with every new feature. -->
+    <EmbeddedResource Include="Assets\Showcase.md" LogicalName="MarkdownViewer.Showcase.md" />
     <!-- Same icon as a WPF resource so the window's title bar can show it -->
     <Resource Include="Assets\AppIcon.ico" />
     <!-- Mermaid diagram support: the hidden host page and mermaid.js (MIT licensed), served to WebView2 from the exe -->

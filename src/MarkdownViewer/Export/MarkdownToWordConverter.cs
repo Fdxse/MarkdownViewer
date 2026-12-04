@@ -4,6 +4,8 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Media;
 using MarkdownViewer.Rendering;
+using Markdig.Extensions.Abbreviations;
+using Markdig.Extensions.Alerts;
 using Markdig.Extensions.Footnotes;
 using Markdig.Extensions.Mathematics;
 using Markdig.Extensions.Tables;
@@ -321,6 +323,14 @@ public sealed class MarkdownToWordConverter
         string? previousBodyStyleId = currentBodyStyleId;
         currentLeftIndentTwips += IndentStepTwips;
         currentBodyStyleId = "Quote";
+
+        // An alert ("> [!NOTE]") starts with its title in bold, e.g. "Note", like in the viewer.
+        if (quoteBlock is AlertBlock alertBlock)
+        {
+            var titleRunsXml = new StringBuilder();
+            AppendTextRun(titleRunsXml, AlertStyle.ForKind(alertBlock.Kind.ToString()).TitleText, RunFormat.Plain with { Bold = true });
+            WriteParagraphXml(new ParagraphFormat { StyleId = currentBodyStyleId }, titleRunsXml.ToString());
+        }
 
         WriteBlocks(quoteBlock);
 
@@ -658,6 +668,11 @@ public sealed class MarkdownToWordConverter
 
             case FootnoteLink footnoteLink:
                 AppendTextRun(runsXml, $"[{footnoteLink.Footnote.Order}]", runFormat with { Superscript = true });
+                break;
+
+            case AbbreviationInline abbreviationInline:
+                // "*[HTML]: ..." abbreviations: keep the abbreviated word itself.
+                AppendTextRun(runsXml, abbreviationInline.Abbreviation.Label ?? string.Empty, runFormat);
                 break;
 
             case ContainerInline otherContainer:
