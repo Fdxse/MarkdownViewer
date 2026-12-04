@@ -230,6 +230,15 @@ public partial class MainWindow
             {
                 kindSpecificMenuItem.Visibility = currentBookshelf.IsQueryShelf ? Visibility.Collapsed : Visibility.Visible;
             }
+            else if (Equals(kindSpecificMenuItem.Tag, ExportToWordMenuTag))
+            {
+                // Export to Word is for Markdown files: not for queries or a light board's images.
+                kindSpecificMenuItem.Visibility = currentBookshelf.IsQueryShelf || currentBookshelf.IsLightBoard
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
+                kindSpecificMenuItem.IsEnabled = SelectedBookshelfEntries
+                    .Any(bookshelfEntry => !bookshelfEntry.HasNoFile && IsExportableMarkdownFile(bookshelfEntry.FilePath));
+            }
             else if (Equals(kindSpecificMenuItem.Tag, QueryOnlyMenuTag))
             {
                 kindSpecificMenuItem.Visibility = currentBookshelf.IsQueryShelf ? Visibility.Visible : Visibility.Collapsed;

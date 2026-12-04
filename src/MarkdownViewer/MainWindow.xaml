@@ -64,6 +64,7 @@
         <CommandBinding Command="local:AppCommands.OpenJournal" Executed="OpenJournalCommand_Executed" />
         <CommandBinding Command="local:AppCommands.GlobalSearch" Executed="GlobalSearchCommand_Executed" />
         <CommandBinding Command="local:AppCommands.TableConverter" Executed="TableConverterCommand_Executed" />
+        <CommandBinding Command="local:AppCommands.ExportToWord" Executed="ExportToWordCommand_Executed" />
     </Window.CommandBindings>
 
     <!-- Ctrl+Shift+S is not a built-in gesture for Save As, so it is added here. -->
@@ -93,6 +94,9 @@
                 <MenuItem Header="Save _As..." Command="ApplicationCommands.SaveAs" InputGestureText="Ctrl+Shift+S" />
                 <Separator />
                 <MenuItem Header="_Print..." Command="ApplicationCommands.Print" />
+                <!-- Saves the open document as a .docx; Mermaid diagrams become pictures (MainWindow.WordExport.cs) -->
+                <MenuItem Header="Export to _Word..." Command="local:AppCommands.ExportToWord"
+                          ToolTip="Save the open document as a Word file, with Mermaid diagrams as pictures" />
                 <Separator />
                 <MenuItem Header="E_xit" Command="ApplicationCommands.Close" InputGestureText="Alt+F4" />
             </MenuItem>
@@ -272,6 +276,8 @@
                                 <!-- Only for files -->
                                 <MenuItem Header="Show in _folder" Tag="FileOnly" Click="ShowBookshelfEntryInFolderMenuItem_Click" />
                                 <MenuItem Header="_Copy path" Tag="FileOnly" Click="CopyBookshelfEntryPathMenuItem_Click" />
+                                <MenuItem Header="Export to _Word..." Tag="ExportToWord" Click="ExportBookshelfEntriesToWordMenuItem_Click"
+                                          ToolTip="Save the selected Markdown files as Word files, with Mermaid diagrams as pictures" />
                                 <Separator />
                                 <MenuItem Header="_Sort by name (A-Z)" Tag="EditsShelfFiles" Click="SortBookshelfByNameMenuItem_Click" />
                                 <Separator />

@@ -76,4 +76,10 @@ public static class AppCommands
         nameof(TableConverter),
         typeof(AppCommands),
         new InputGestureCollection { new KeyGesture(Key.L, ModifierKeys.Control | ModifierKeys.Shift) });
+
+    /// <summary>Saves the open document as a Word file (.docx), with Mermaid diagrams as pictures. No shortcut.</summary>
+    public static readonly RoutedUICommand ExportToWord = new(
+        "Export to Word",
+        nameof(ExportToWord),
+        typeof(AppCommands));
 }
