@@ -18,6 +18,22 @@ public enum TableInputFormat
 
     /// <summary>Tab-separated values, which is what Excel puts on the clipboard.</summary>
     TabSeparated,
+
+    /// <summary>A Markdown grid table, drawn with +, - and | so a cell can hold several lines.</summary>
+    GridTable,
+}
+
+/// <summary>Which kind of Markdown table the converter writes.</summary>
+public enum MarkdownTableStyle
+{
+    /// <summary>A grid table when some cell has several lines, otherwise a pipe table.</summary>
+    Automatic,
+
+    /// <summary>A pipe table (| a | b |); line breaks inside a cell are written as &lt;br&gt;.</summary>
+    Pipe,
+
+    /// <summary>A grid table (+---+ borders); every line of a cell gets its own text line.</summary>
+    Grid,
 }
 
 /// <summary>What <see cref="TableTextConverter.DetectFormat"/> found.</summary>
@@ -43,6 +59,17 @@ public static partial class TableTextConverter
     /// <summary>&lt;br&gt;, &lt;br/&gt; or &lt;br /&gt;: how a line break inside a Markdown table cell is written.</summary>
     [GeneratedRegex(@"<br\s*/?>", RegexOptions.IgnoreCase)]
     private static partial Regex HtmlLineBreakRegex();
+
+    /// <summary>A grid table border line: +---+---+ (or +===+===+ under the header; colons mark alignment).</summary>
+    [GeneratedRegex(@"^\s*\+(?:[-=:]+\+)+\s*$")]
+    private static partial Regex GridBorderLineRegex();
+
+    /// <summary>
+    /// A line that starts a new Markdown block (list item, heading or quote) instead of continuing the line above.
+    /// Used to keep such lines on their own line inside a grid table cell.
+    /// </summary>
+    [GeneratedRegex(@"^(?:[-*+]\s|\d{1,9}[.)]\s|#{1,6}\s|>)")]
+    private static partial Regex StartsMarkdownBlockRegex();
 
     /// <summary>Splits text into lines, whatever line endings it has.</summary>
     private static string[] SplitLines(string rawText) => rawText.Split(["\r\n", "\n", "\r"], StringSplitOptions.None);
@@ -77,8 +104,12 @@ public static partial class TableTextConverter
         return separatorCount;
     }
 
+    /// <summary>True if the line is a grid table border line (+---+---+ or +===+===+).</summary>
+    public static bool IsGridBorderLine(string lineText) => GridBorderLineRegex().IsMatch(lineText);
+
     /// <summary>
     /// Guesses the format from the text:
+    /// a grid table when the first line is a +---+ border and some line starts with a pipe;
     /// Markdown when lines have pipes and a --- separator line, or every line is wrapped in pipes;
     /// tab-separated when the first line has a tab (Excel's clipboard text);
     /// CSV otherwise, with semicolons winning over commas when the first line has more of them
@@ -88,6 +119,11 @@ public static partial class TableTextConverter
     {
         var nonEmptyLines = SplitLines(rawText).Where(lineText => lineText.Trim().Length > 0).ToList();
         string firstLine = nonEmptyLines.FirstOrDefault() ?? string.Empty;
+
+        if (IsGridBorderLine(firstLine) && nonEmptyLines.Any(lineText => lineText.TrimStart().StartsWith('|')))
+        {
+            return new DetectedTableFormat(TableInputFormat.GridTable, ',');
+        }
 
         int pipeLineCount = nonEmptyLines.Count(lineText => lineText.Contains('|'));
         bool hasSeparatorLine = nonEmptyLines.Any(IsMarkdownSeparatorLine);
@@ -229,6 +265,129 @@ public static partial class TableTextConverter
             .Select(SplitMarkdownLine)
             .ToList();
 
+    /// <summary>
+    /// Parses a Markdown grid table back into cells. The + signs in the first border line mark where the columns are;
+    /// every border line (+---+ or +===+) ends a row, and the | lines in between are the lines of that row's cells.
+    /// The lines of one cell are joined the way the viewer shows them (see <see cref="JoinGridCellLines"/>).
+    /// Cells that span several columns or rows are not supported: their text is cut at the column positions.
+    /// </summary>
+    public static List<List<string>> ParseGridTable(string rawText)
+    {
+        // Indentation in front of the table is ignored; every table line starts with + or |.
+        var tableLines = SplitLines(rawText).Select(lineText => lineText.Trim()).ToList();
+        string? firstBorderLine = tableLines.FirstOrDefault(IsGridBorderLine);
+        if (firstBorderLine == null)
+        {
+            return [];
+        }
+
+        // Positions of the + signs: column N runs from plusPositions[N] + 1 up to plusPositions[N + 1].
+        var plusPositions = Enumerable.Range(0, firstBorderLine.Length).Where(position => firstBorderLine[position] == '+').ToList();
+        int columnCount = plusPositions.Count - 1;
+
+        var parsedRows = new List<List<string>>();
+        // The text lines of each cell in the row being read.
+        var currentRowLines = Enumerable.Range(0, columnCount).Select(_ => new List<string>()).ToList();
+        bool rowHasLines = false;
+
+        void FinishRow()
+        {
+            if (rowHasLines)
+            {
+                parsedRows.Add(currentRowLines.Select(JoinGridCellLines).ToList());
+            }
+            currentRowLines = Enumerable.Range(0, columnCount).Select(_ => new List<string>()).ToList();
+            rowHasLines = false;
+        }
+
+        foreach (string lineText in tableLines)
+        {
+            if (IsGridBorderLine(lineText))
+            {
+                FinishRow();
+                continue;
+            }
+            if (!lineText.StartsWith('|'))
+            {
+                continue; // not part of the table (e.g. a blank line or text around it)
+            }
+
+            rowHasLines = true;
+            for (int columnIndex = 0; columnIndex < columnCount; columnIndex++)
+            {
+                int cellStart = Math.Min(plusPositions[columnIndex] + 1, lineText.Length);
+                int cellEnd = Math.Min(plusPositions[columnIndex + 1], lineText.Length);
+                bool isLastColumn = columnIndex == columnCount - 1;
+                if (isLastColumn && (cellEnd >= lineText.Length || lineText[cellEnd] != '|'))
+                {
+                    // The last cell ran past the right border: take the rest of the line, without its closing pipe.
+                    cellEnd = lineText.EndsWith('|') ? lineText.Length - 1 : lineText.Length;
+                }
+                string cellLine = cellEnd > cellStart ? lineText[cellStart..cellEnd] : string.Empty;
+                currentRowLines[columnIndex].Add(cellLine.Trim());
+            }
+        }
+        FinishRow();
+
+        return parsedRows;
+    }
+
+    /// <summary>True if the text ends with a backslash that is not itself escaped (a Markdown hard line break).</summary>
+    private static bool EndsWithHardLineBreak(string lineText)
+    {
+        int trailingBackslashCount = lineText.Length - lineText.TrimEnd('\\').Length;
+        return trailingBackslashCount % 2 == 1;
+    }
+
+    /// <summary>
+    /// Joins the text lines of one grid table cell into the cell's text, with \n where the viewer shows a new line:
+    /// after a line that ends with a backslash (hard line break), at a blank line (new paragraph) and before a list
+    /// item, heading or quote; a blank line stays as an empty line. Other lines are joined with a space, just as the
+    /// viewer wraps them together.
+    /// Escaped pipes (\|) become plain pipes again.
+    /// </summary>
+    private static string JoinGridCellLines(List<string> cellLines)
+    {
+        var joinedLines = new List<string>();
+        bool startNewLine = true;
+        foreach (string cellLine in cellLines)
+        {
+            if (cellLine.Length == 0)
+            {
+                // A blank line is a paragraph break: kept as one empty line, so writing the table again gives the same grid.
+                if (joinedLines.Count > 0 && joinedLines[^1].Length > 0)
+                {
+                    joinedLines.Add(string.Empty);
+                }
+                startNewLine = true;
+                continue;
+            }
+
+            string lineText = cellLine;
+            bool hasHardBreak = EndsWithHardLineBreak(lineText);
+            if (hasHardBreak)
+            {
+                lineText = lineText[..^1].TrimEnd();
+            }
+
+            if (startNewLine || joinedLines.Count == 0 || StartsMarkdownBlockRegex().IsMatch(lineText))
+            {
+                joinedLines.Add(lineText);
+            }
+            else
+            {
+                joinedLines[^1] += " " + lineText;
+            }
+            startNewLine = hasHardBreak;
+        }
+        // A blank line at the end of the cell means nothing.
+        if (joinedLines.Count > 0 && joinedLines[^1].Length == 0)
+        {
+            joinedLines.RemoveAt(joinedLines.Count - 1);
+        }
+        return string.Join("\n", joinedLines).Replace("\\|", "|");
+    }
+
     /// <summary>Gives every row the same number of cells by adding empty cells at the end.</summary>
     public static List<List<string>> PadRowsToSameWidth(List<List<string>> tableGrid)
     {
@@ -306,6 +465,107 @@ public static partial class TableTextConverter
         var markdownLines = new List<string> { ToMarkdownLine(escapedRows[0]), separatorLine };
         markdownLines.AddRange(escapedRows.Skip(1).Select(ToMarkdownLine));
         return string.Join(lineEnding, markdownLines);
+    }
+
+    /// <summary>True if some cell has more than one line (for example a cell typed with Alt+Enter in Excel).</summary>
+    public static bool HasMultiLineCells(List<List<string>> tableGrid) =>
+        tableGrid.Any(rowCells => rowCells.Any(cellText => cellText.IndexOfAny(['\r', '\n']) >= 0));
+
+    /// <summary>The kind of table <paramref name="tableStyle"/> leads to: Automatic becomes Grid only when a cell has several lines.</summary>
+    public static MarkdownTableStyle ResolveTableStyle(List<List<string>> tableGrid, MarkdownTableStyle tableStyle) =>
+        tableStyle != MarkdownTableStyle.Automatic ? tableStyle
+            : HasMultiLineCells(tableGrid) ? MarkdownTableStyle.Grid
+            : MarkdownTableStyle.Pipe;
+
+    /// <summary>
+    /// Builds a Markdown table in the chosen style: a pipe table (<see cref="ToMarkdown"/>) or a grid table
+    /// (<see cref="ToGridTable"/>). Automatic writes a grid table only when some cell has several lines.
+    /// </summary>
+    public static string ToMarkdownTable(List<List<string>> tableGrid, bool hasHeaderRow, bool lineUpColumns,
+        MarkdownTableStyle tableStyle, string lineEnding = "\n") =>
+        ResolveTableStyle(tableGrid, tableStyle) == MarkdownTableStyle.Grid
+            ? ToGridTable(tableGrid, hasHeaderRow, lineEnding)
+            : ToMarkdown(tableGrid, hasHeaderRow, lineUpColumns, lineEnding);
+
+    /// <summary>
+    /// Splits a cell into the text lines of a grid table cell. Every line except the last gets a backslash at the end
+    /// (a Markdown hard line break), so the viewer keeps the line break instead of joining the lines with a space.
+    /// No backslash is added before a blank line or a list item / heading / quote, which start on a new line anyway
+    /// (a backslash there would be shown as a backslash). Pipes are escaped so a line never looks like a pipe table.
+    /// </summary>
+    private static List<string> ToGridCellLines(string cellText)
+    {
+        var cellLines = cellText.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n')
+            .Select(lineText => lineText.TrimEnd().Replace("|", "\\|"))
+            .ToList();
+
+        // Leading and trailing blank lines would only make the row taller.
+        while (cellLines.Count > 1 && cellLines[^1].Length == 0)
+        {
+            cellLines.RemoveAt(cellLines.Count - 1);
+        }
+        while (cellLines.Count > 1 && cellLines[0].Length == 0)
+        {
+            cellLines.RemoveAt(0);
+        }
+
+        for (int lineIndex = 0; lineIndex < cellLines.Count - 1; lineIndex++)
+        {
+            string nextLine = cellLines[lineIndex + 1];
+            bool needsHardBreak = cellLines[lineIndex].Length > 0 && nextLine.Length > 0 &&
+                !StartsMarkdownBlockRegex().IsMatch(nextLine.TrimStart()) && !EndsWithHardLineBreak(cellLines[lineIndex]);
+            if (needsHardBreak)
+            {
+                cellLines[lineIndex] += "\\";
+            }
+        }
+        return cellLines;
+    }
+
+    /// <summary>
+    /// Builds a Markdown grid table: borders of + and -, a +===+ line under the header, and | between the cells.
+    /// A cell can span several text lines, so line breaks inside cells are kept. Columns are always lined up,
+    /// because the grid only works when every | sits under a + of the border.
+    /// Without a header row, the table simply has no +===+ line (grid tables do not need a header).
+    /// </summary>
+    /// <param name="tableGrid">The cells; all rows the same width.</param>
+    /// <param name="hasHeaderRow">True if the first row is the header.</param>
+    /// <param name="lineEnding">Line ending to use between lines (the editor uses \r\n on Windows).</param>
+    public static string ToGridTable(List<List<string>> tableGrid, bool hasHeaderRow, string lineEnding = "\n")
+    {
+        if (tableGrid.Count == 0 || tableGrid[0].Count == 0)
+        {
+            return string.Empty;
+        }
+
+        // Every cell as its text lines.
+        var rowsOfCellLines = tableGrid.Select(rowCells => rowCells.Select(ToGridCellLines).ToList()).ToList();
+        int columnCount = tableGrid[0].Count;
+
+        // Widest line in each column (at least 3, so an empty column still has a visible border).
+        var columnWidths = Enumerable.Range(0, columnCount)
+            .Select(columnIndex => Math.Max(3, rowsOfCellLines.Max(rowCells => rowCells[columnIndex].Max(lineText => lineText.Length))))
+            .ToList();
+
+        string CreateBorderLine(char borderCharacter) =>
+            "+" + string.Join("+", columnWidths.Select(columnWidth => new string(borderCharacter, columnWidth + 2))) + "+";
+
+        var gridLines = new List<string> { CreateBorderLine('-') };
+        for (int rowIndex = 0; rowIndex < rowsOfCellLines.Count; rowIndex++)
+        {
+            var rowCells = rowsOfCellLines[rowIndex];
+            int rowLineCount = rowCells.Max(cellLines => cellLines.Count);
+            for (int lineIndex = 0; lineIndex < rowLineCount; lineIndex++)
+            {
+                var paddedLineParts = rowCells.Select((cellLines, columnIndex) =>
+                    (lineIndex < cellLines.Count ? cellLines[lineIndex] : string.Empty).PadRight(columnWidths[columnIndex]));
+                gridLines.Add("| " + string.Join(" | ", paddedLineParts) + " |");
+            }
+
+            bool isHeaderRow = hasHeaderRow && rowIndex == 0;
+            gridLines.Add(CreateBorderLine(isHeaderRow ? '=' : '-'));
+        }
+        return string.Join(lineEnding, gridLines);
     }
 
     /// <summary>

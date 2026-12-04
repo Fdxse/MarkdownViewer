@@ -21,6 +21,8 @@ public sealed class TableConverterWindow : Window
     // Controls the user reads from or writes to.
     private readonly TextBox tableInputTextBox;
     private readonly ComboBox inputFormatComboBox;
+    private readonly ComboBox tableStyleComboBox;
+    private readonly TextBlock markdownLabel;
     private readonly CheckBox firstRowIsHeaderCheckBox;
     private readonly CheckBox trimCellsCheckBox;
     private readonly CheckBox swapRowsAndColumnsCheckBox;
@@ -42,6 +44,12 @@ public sealed class TableConverterWindow : Window
     /// Every output format is generated from this.
     /// </summary>
     private List<List<string>> currentTableGrid = [];
+
+    /// <summary>
+    /// The format the current input was read as. Automatic output keeps a Markdown table in its own style
+    /// (a pipe table with &lt;br&gt; stays a pipe table, a grid table stays a grid table).
+    /// </summary>
+    private TableInputFormat currentInputFormat = TableInputFormat.Automatic;
 
     /// <summary>The Markdown table to insert (read after <see cref="Window.ShowDialog"/> returned true).</summary>
     public string MarkdownTable { get; private set; } = string.Empty;
@@ -89,6 +97,7 @@ public sealed class TableConverterWindow : Window
         inputFormatComboBox = new ComboBox { Width = 150, Margin = new Thickness(4, 0, 12, 0) };
         inputFormatComboBox.Items.Add(new ComboBoxItem { Content = "Automatic", Tag = TableInputFormat.Automatic });
         inputFormatComboBox.Items.Add(new ComboBoxItem { Content = "Markdown", Tag = TableInputFormat.Markdown });
+        inputFormatComboBox.Items.Add(new ComboBoxItem { Content = "Markdown grid table", Tag = TableInputFormat.GridTable });
         inputFormatComboBox.Items.Add(new ComboBoxItem { Content = "CSV", Tag = TableInputFormat.Csv });
         inputFormatComboBox.Items.Add(new ComboBoxItem { Content = "Tab-separated (Excel)", Tag = TableInputFormat.TabSeparated });
         inputFormatComboBox.SelectedIndex = 0;
@@ -124,6 +133,46 @@ public sealed class TableConverterWindow : Window
         optionsPanel.Children.Add(swapRowsAndColumnsCheckBox);
         optionsPanel.Children.Add(lineUpColumnsCheckBox);
 
+        // Which kind of Markdown table to write; matters for cells with several lines.
+        tableStyleComboBox = new ComboBox { Width = 150, Margin = new Thickness(4, 0, 0, 0) };
+        tableStyleComboBox.Items.Add(new ComboBoxItem
+        {
+            Content = "Automatic",
+            Tag = MarkdownTableStyle.Automatic,
+            ToolTip = "A grid table when a cell has several lines, otherwise a pipe table. A Markdown table you paste keeps its own kind.",
+        });
+        tableStyleComboBox.Items.Add(new ComboBoxItem
+        {
+            Content = "Pipe table",
+            Tag = MarkdownTableStyle.Pipe,
+            ToolTip = "| a | b | rows; line breaks in a cell are written as <br>. Works in every Markdown viewer, also GitHub.",
+        });
+        tableStyleComboBox.Items.Add(new ComboBoxItem
+        {
+            Content = "Grid table",
+            Tag = MarkdownTableStyle.Grid,
+            ToolTip = "+---+ borders; each line of a cell gets its own text line, easy to read and edit in the editor.",
+        });
+        tableStyleComboBox.SelectedIndex = 0;
+        tableStyleComboBox.SelectionChanged += (_, _) => RefreshOutput();
+
+        var tableStyleRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        tableStyleRow.Children.Add(new TextBlock { Text = "Write as", VerticalAlignment = VerticalAlignment.Center });
+        tableStyleRow.Children.Add(tableStyleComboBox);
+
+        // Short help on cells with several lines, the reason the table kinds exist.
+        var multiLineHelpText = new TextBlock
+        {
+            Text = "Cells with several lines (Alt+Enter in Excel): a pipe table can only write them as <br>, so Automatic " +
+                   "switches to a grid table, drawn with +, - and |, where every line of a cell stays on its own line. " +
+                   "Choose Pipe table if the file will also be read on GitHub or in another viewer that does not know grid tables. " +
+                   "To edit a table that is already in the document, select it before opening the converter; Insert then replaces it.",
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = Brushes.DimGray,
+            FontSize = 11.5,
+            Margin = new Thickness(0, 6, 0, 0),
+        };
+
         raggedRowsText = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
@@ -135,10 +184,14 @@ public sealed class TableConverterWindow : Window
         var inputPanel = new DockPanel { Margin = new Thickness(0, 0, 6, 0) };
         DockPanel.SetDock(inputHintText, Dock.Top);
         DockPanel.SetDock(raggedRowsText, Dock.Bottom);
+        DockPanel.SetDock(multiLineHelpText, Dock.Bottom);
+        DockPanel.SetDock(tableStyleRow, Dock.Bottom);
         DockPanel.SetDock(optionsPanel, Dock.Bottom);
         DockPanel.SetDock(readAsRow, Dock.Bottom);
         inputPanel.Children.Add(inputHintText);
         inputPanel.Children.Add(raggedRowsText);
+        inputPanel.Children.Add(multiLineHelpText);
+        inputPanel.Children.Add(tableStyleRow);
         inputPanel.Children.Add(optionsPanel);
         inputPanel.Children.Add(readAsRow);
         inputPanel.Children.Add(tableInputTextBox);
@@ -155,7 +208,7 @@ public sealed class TableConverterWindow : Window
             Background = Brushes.White,
         };
 
-        var markdownLabel = new TextBlock { Text = "Markdown", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 4) };
+        markdownLabel = new TextBlock { Text = "Markdown", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 4) };
         markdownOutputTextBox = new TextBox
         {
             IsReadOnly = true,
@@ -311,18 +364,36 @@ public sealed class TableConverterWindow : Window
     /// <summary>The separator picked for Copy as CSV.</summary>
     private char SelectedCsvSeparator => (csvSeparatorComboBox.SelectedItem as ComboBoxItem)?.Tag as char? ?? ';';
 
+    /// <summary>The table kind picked under "Write as".</summary>
+    private MarkdownTableStyle SelectedTableStyle =>
+        (tableStyleComboBox.SelectedItem as ComboBoxItem)?.Tag as MarkdownTableStyle? ?? MarkdownTableStyle.Automatic;
+
+    /// <summary>
+    /// The table kind that is actually written. Automatic keeps a pasted Markdown table in its own kind
+    /// (so a pipe table that uses &lt;br&gt; on purpose is not turned into a grid table); for anything else
+    /// it writes a grid table only when some cell has several lines.
+    /// </summary>
+    private MarkdownTableStyle EffectiveTableStyle => SelectedTableStyle != MarkdownTableStyle.Automatic ? SelectedTableStyle
+        : currentInputFormat switch
+        {
+            TableInputFormat.Markdown => MarkdownTableStyle.Pipe,
+            TableInputFormat.GridTable => MarkdownTableStyle.Grid,
+            _ => TableTextConverter.ResolveTableStyle(currentTableGrid, MarkdownTableStyle.Automatic),
+        };
+
     /// <summary>Generates the Markdown table from the current grid with the current options.</summary>
-    private string BuildMarkdown() => TableTextConverter.ToMarkdown(
+    private string BuildMarkdown() => TableTextConverter.ToMarkdownTable(
         currentTableGrid,
         firstRowIsHeaderCheckBox.IsChecked == true,
         lineUpColumnsCheckBox.IsChecked == true,
+        EffectiveTableStyle,
         lineEnding: "\r\n");
 
     /// <summary>Re-reads the input and refreshes the labels, the preview and the Markdown.</summary>
     private void RefreshOutput()
     {
         // The constructor sets the input text before every control exists; the first real refresh comes at its end.
-        if (lineUpColumnsCheckBox == null || copyStatusText == null)
+        if (lineUpColumnsCheckBox == null || tableStyleComboBox == null || copyStatusText == null)
         {
             return;
         }
@@ -340,6 +411,7 @@ public sealed class TableConverterWindow : Window
             parsedGrid = chosenFormat switch
             {
                 TableInputFormat.Markdown => TableTextConverter.ParseMarkdown(rawText),
+                TableInputFormat.GridTable => TableTextConverter.ParseGridTable(rawText),
                 TableInputFormat.TabSeparated => TableTextConverter.ParseDelimitedText(rawText, '\t'),
                 _ => TableTextConverter.ParseDelimitedText(rawText, detectedFormat.CsvSeparator),
             };
@@ -359,12 +431,14 @@ public sealed class TableConverterWindow : Window
             parsedGrid = TableTextConverter.SwapRowsAndColumns(parsedGrid);
         }
         currentTableGrid = parsedGrid;
+        currentInputFormat = chosenFormat;
 
         // Label: what the text is read as, and the size of the table.
         bool hasHeaderRow = firstRowIsHeaderCheckBox.IsChecked == true;
         string formatName = chosenFormat switch
         {
             TableInputFormat.Markdown => "Markdown",
+            TableInputFormat.GridTable => "a grid table",
             TableInputFormat.TabSeparated => "tab-separated",
             _ => detectedFormat.CsvSeparator == ';' ? "CSV (semicolons)" : "CSV",
         };
@@ -382,6 +456,18 @@ public sealed class TableConverterWindow : Window
         // The generated Markdown, rendered with the app's own renderer so the preview matches the viewer.
         string markdownTable = BuildMarkdown();
         markdownOutputTextBox.Text = markdownTable;
+
+        // Say which kind of table is written, and why when Automatic picked it.
+        bool writesGridTable = EffectiveTableStyle == MarkdownTableStyle.Grid;
+        bool hasMultiLineCells = TableTextConverter.HasMultiLineCells(currentTableGrid);
+        markdownLabel.Text = !writesGridTable
+            ? (hasMultiLineCells ? "Markdown: pipe table (line breaks written as <br>)" : "Markdown: pipe table")
+            : SelectedTableStyle == MarkdownTableStyle.Automatic && hasMultiLineCells
+                ? "Markdown: grid table (a cell has several lines)"
+                : "Markdown: grid table";
+
+        // A grid table is always lined up, so that option only matters for pipe tables.
+        lineUpColumnsCheckBox.IsEnabled = !writesGridTable;
         var previewRenderer = new MarkdownFlowDocumentRenderer(documentFolderPath: null, (_, _) => { }) { ShowCodeCopyButtons = false };
         previewViewer.Document = markdownTable.Length > 0
             ? previewRenderer.Render(markdownTable)
