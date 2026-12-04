@@ -124,6 +124,13 @@ Grab `MarkdownViewer.exe` from the latest [release](../../releases/latest). Ever
   in edit mode, unsaved and undoable with Ctrl+Z. Select a table in the editor first and it is loaded into the converter
   and replaced on insert, which is handy for lining up an existing table. It can also copy the table as Markdown,
   for Excel/Word (real cells) or as CSV.
+- **Export to Word** (File → *Export to Word...*, or right-click files in the bookshelf → *Export to Word...*): saves
+  a Markdown document as a `.docx`. Headings become real Word headings (navigation pane, table of contents), and
+  lists, tables, code blocks (with the viewer's colours), quotes, links (also `#heading` links), images, task check
+  boxes and footnotes come along. **Mermaid diagrams become pictures**, drawn the same way as on screen; a diagram
+  that cannot be drawn is exported as its code with a note. File → Export uses what is in the editor, saved or not.
+  Several files selected in the bookshelf are exported into one folder you choose. The `.docx` is written with
+  .NET's built-in zip support, so no extra package is needed.
 - **Global search** (Search → *Search all documents*, **Ctrl+Shift+F**): searches every file on every bookshelf
   (folder bookshelves included), `todo.md`, `journal.md` and every saved query at once. Results appear as you type, one row per
   document with its bookshelf, folder and up to three matching lines (with line numbers and the words highlighted).
