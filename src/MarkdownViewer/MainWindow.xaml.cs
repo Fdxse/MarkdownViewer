@@ -77,6 +77,7 @@ public partial class MainWindow : Window
         appSettings = AppSettings.Load(out string? settingsLoadError);
         macroExpander = new MacroExpander(appSettings.Macros);
         RebuildLinksMenu();
+        SyncScrollMenuItem.IsChecked = appSettings.SyncScrollEditorAndPreview;
         if (settingsLoadError != null)
         {
             MessageBox.Show(settingsLoadError + "\n\nThe default macros are used for now.",
@@ -217,7 +218,15 @@ public partial class MainWindow : Window
             DocumentReader.Document = errorDocument;
         }
 
-        if (keepScrollPosition && previousVerticalOffset > 0)
+        // The block positions belong to the old document; measure them again for the new one.
+        InvalidateScrollSyncAnchors();
+
+        if (keepScrollPosition && IsScrollSyncActive)
+        {
+            // With synchronised scrolling the editor decides where the preview is, also after a re-render.
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => SyncPreviewToEditor());
+        }
+        else if (keepScrollPosition && previousVerticalOffset > 0)
         {
             // Wait until the new document has been laid out before scrolling back.
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
@@ -558,6 +567,8 @@ public partial class MainWindow : Window
             HidePostItBoard();
             HideLightBoard();
             MarkdownEditor.Focus();
+            // Start with the preview at the same place as the editor.
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => SyncPreviewToEditor());
         }
         else
         {

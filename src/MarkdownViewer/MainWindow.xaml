@@ -104,6 +104,10 @@
             <MenuItem Header="_View">
                 <MenuItem x:Name="EditModeMenuItem" Header="_Edit mode (side by side)" Command="local:AppCommands.ToggleEditMode" IsCheckable="False" />
                 <MenuItem x:Name="BookshelfMenuItem" Header="_Bookshelf and properties" Command="local:AppCommands.ToggleBookshelf" IsCheckable="False" />
+                <!-- In edit mode, keeps the editor and the preview at the same place in the document (MainWindow.ScrollSync.cs) -->
+                <MenuItem x:Name="SyncScrollMenuItem" Header="_Sync scrolling of editor and preview" IsCheckable="True"
+                          Click="SyncScrollMenuItem_Click"
+                          ToolTip="In edit mode, scrolling the editor scrolls the preview to the same place, and the other way round" />
                 <Separator />
                 <MenuItem Header="Zoom _in" Command="NavigationCommands.IncreaseZoom" CommandTarget="{Binding ElementName=DocumentReader}" InputGestureText="Ctrl+Wheel up" />
                 <MenuItem Header="Zoom _out" Command="NavigationCommands.DecreaseZoom" CommandTarget="{Binding ElementName=DocumentReader}" InputGestureText="Ctrl+Wheel down" />
@@ -393,6 +397,7 @@
                                  VerticalScrollBarVisibility="Auto"
                                  HorizontalScrollBarVisibility="Disabled"
                                  SpellCheck.IsEnabled="False"
+                                 ScrollViewer.ScrollChanged="MarkdownEditor_ScrollChanged"
                                  TextChanged="MarkdownEditor_TextChanged" />
 
                         <GridSplitter x:Name="EditorSplitter"
@@ -409,6 +414,7 @@
                                             ViewingMode="Scroll"
                                             IsFindEnabled="True"
                                             IsPrintEnabled="False"
+                                            ScrollViewer.ScrollChanged="DocumentReader_ScrollChanged"
                                             Background="White" />
                     </Grid>
 
