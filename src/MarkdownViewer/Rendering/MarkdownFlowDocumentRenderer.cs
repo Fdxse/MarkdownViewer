@@ -66,6 +66,15 @@ public sealed class MarkdownFlowDocumentRenderer
     /// <summary>Headings directly in the document with their source line, filled by <see cref="Render"/>.</summary>
     public IReadOnlyList<(Paragraph HeadingParagraph, int SourceLineIndex)> TopLevelHeadings => topLevelHeadings;
 
+    /// <summary>
+    /// Every rendered block with the character index in the Markdown text where its source starts, in the order they
+    /// were rendered (nested blocks included). The main window uses these to scroll the editor and the preview in sync.
+    /// </summary>
+    private readonly List<(WpfBlock RenderedBlock, int SourceCharacterIndex)> sourceAnchors = new();
+
+    /// <summary>Rendered blocks with the source character index they come from, filled by <see cref="Render"/>.</summary>
+    public IReadOnlyList<(WpfBlock RenderedBlock, int SourceCharacterIndex)> SourceAnchors => sourceAnchors;
+
     /// <summary>Invoked when the user clicks a hyperlink. The argument is the raw link target.</summary>
     private readonly Action<string, MarkdownFlowDocumentRenderer> linkClickHandler;
 
@@ -123,6 +132,7 @@ public sealed class MarkdownFlowDocumentRenderer
     {
         headingElementsById.Clear();
         topLevelHeadings.Clear();
+        sourceAnchors.Clear();
 
         var parsedDocument = Markdig.Markdown.Parse(markdownText, SharedPipeline);
 
@@ -156,6 +166,8 @@ public sealed class MarkdownFlowDocumentRenderer
             if (renderedBlock != null)
             {
                 targetBlocks.Add(renderedBlock);
+                // Remember where this block comes from in the text, for synchronised scrolling.
+                sourceAnchors.Add((renderedBlock, markdownBlock.Span.Start));
             }
         }
     }

@@ -492,6 +492,7 @@ One line<br>and the next
 | Sort sections | Right-click a heading → sort the sections at that level A-Z, by date, by open tasks, or by hand. Ctrl+Z undoes it |
 | Text macros | Type a trigger in the editor, for example `@1234` followed by a space, to get `[Task 1234](...)`. Set them up in **Tools → Macros** |
 | Live preview | **Ctrl+E** shows the editor beside the page; the page follows as you type |
+| Sync scrolling | In edit mode the editor and the page scroll together: scroll either one and the other shows the same place. Turn it off in **View → Sync scrolling of editor and preview** |
 | Auto refresh | The open file is watched; changes from other programs show at once |
 | Find | **Ctrl+F** finds text in this document, **Ctrl+Shift+F** searches all documents |
 | Zoom | **Ctrl + mouse wheel** |

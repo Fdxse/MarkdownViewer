@@ -53,6 +53,9 @@ public class AppSettings
     /// <summary>True if the bookshelf and properties panel is shown (View → Bookshelf, Ctrl+B).</summary>
     public bool IsBookshelfVisible { get; set; } = true;
 
+    /// <summary>True if the editor and the preview scroll together in edit mode (View → Sync scrolling). On by default.</summary>
+    public bool SyncScrollEditorAndPreview { get; set; } = true;
+
     /// <summary>Width of the bookshelf panel in pixels, remembered between runs.</summary>
     public double BookshelfPanelWidth { get; set; } = 280;
 
